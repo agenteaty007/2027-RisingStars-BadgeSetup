@@ -78,7 +78,7 @@ class AppTests(unittest.TestCase):
         self.assertIn(b"first_name = 'Ada'", (self.mount / "code.py").read_bytes())
         self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
 
-    def test_camera_scan_looks_up_decoded_name(self):
+    def test_camera_scan_looks_up_decoded_confirmation_number(self):
         class Camera:
             def read(self):
                 return True, numpy.zeros((8, 8, 3), dtype=numpy.uint8)
@@ -88,13 +88,16 @@ class AppTests(unittest.TestCase):
 
         class Detector:
             def detectAndDecode(self, frame):
-                return "Ada, Example", None, None
+                return "RS-000123", None, None
 
-        self.window.attendees = [Attendee("Ada", "Example", permission="No")]
+        self.window.attendees = [
+            Attendee("Ada", "Example", permission="No", confirmation_number="RS-000123")
+        ]
         self.window.camera = Camera()
         self.window.detector = Detector()
         self.window.read_frame()
         self.assertIs(self.window.pages.currentWidget(), self.window.badge_page)
+        self.assertIn("Ada Example", self.window.found_label.text())
         self.assertIsNone(self.window.camera)
 
     def test_camera_failure_is_reported_and_releases_camera(self):

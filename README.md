@@ -53,11 +53,14 @@ excluded from Git for privacy, so after cloning, copy the list into the
 `database` folder. Keep exactly
 one CSV there, with the supplied column names; attendees cannot choose another
 from the app. The camera starts automatically on the scan page.
-Scan a QR code containing `First name, Last name`, or use **Manual Loading** to
-search by name (the comma is optional when typing) or enter details without a
-registration. **Manual Loading** is for staff and asks for the admin password
-each time. It only deters casual use: anyone who can edit the code can bypass it. Choose the correct
-record if there are duplicate names.
+Scan a QR code containing the attendee's confirmation number, or use
+**Manual Loading** to search or enter details without a registration. The
+search accepts all or part of a name (`First Last` or `First, Last`) or of a
+confirmation number; a QR code must match the whole number. **Manual Loading**
+is for staff and asks for the admin password each time. It only deters casual
+use: anyone who can edit the code can bypass it. If several records match,
+choose the correct one. A single match is selected directly, so check the name
+shown on the next page.
 
 Connect one badge, confirm or edit the attendee information, and update it.
 Edits are for that badge only and never change the CSV. Contact sharing must be

@@ -15,6 +15,7 @@ HEADERS = (
     "Title",
     "Would you like to display your LinkedIn URL or your email address on your badge as a QR code?",
     "Please provide your LinkedIn profile URL or email address to be displayed on your badge as a QR code.",
+    "Confirmation Number",
 )
 
 
@@ -27,6 +28,7 @@ class Attendee:
     title: str = ""
     permission: str = ""
     contact: str = ""
+    confirmation_number: str = ""
 
 
 def load_attendees(path: Path) -> list[Attendee]:
@@ -49,23 +51,29 @@ def normalized_name(value: str) -> str:
 
 
 def find_attendees(attendees: list[Attendee], name: str, scanned: bool = False) -> list[Attendee]:
-    """Match "First, Last"; typed (not scanned) names may also omit the comma."""
-    first, comma, last = name.partition(",")
-    wanted = (normalized_name(first), normalized_name(last))
-    if comma and all(wanted):
-        matches = [
-            attendee for attendee in attendees
-            if (normalized_name(attendee.first_name), normalized_name(attendee.last_name)) == wanted
-        ]
-        if matches or scanned:
-            return matches
+    """Match a scanned confirmation number exactly, or typed text partially.
+
+    Typed text may be part of a confirmation number, a full name, or "First, Last".
+    """
     query = normalized_name(name)
-    if scanned or not query:
+    if scanned:
+        return [
+            attendee for attendee in attendees
+            if query and normalized_name(attendee.confirmation_number) == query
+        ]
+
+    first, comma, last = (normalized_name(part) for part in name.partition(","))
+    if not (first or last):
         return []
-    return [
-        attendee for attendee in attendees
-        if normalized_name(f"{attendee.first_name} {attendee.last_name}") == query
-    ]
+
+    def matches(attendee: Attendee) -> bool:
+        first_name = normalized_name(attendee.first_name)
+        last_name = normalized_name(attendee.last_name)
+        if comma and first in first_name and last in last_name:
+            return True
+        return query in f"{first_name} {last_name}" or query in normalized_name(attendee.confirmation_number)
+
+    return [attendee for attendee in attendees if matches(attendee)]
 
 
 def contact_values(attendee: Attendee) -> tuple[str, str]:

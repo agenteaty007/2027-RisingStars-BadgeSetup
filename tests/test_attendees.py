@@ -13,21 +13,33 @@ class AttendeeTests(unittest.TestCase):
             with path.open("w", encoding="utf-8-sig", newline="") as stream:
                 writer = csv.writer(stream)
                 writer.writerow(HEADERS)
-                writer.writerow(["Ada", "Example", "ada@example.org", "Org", "Engineer", "Yes", ""])
-                writer.writerow(["ADA", "EXAMPLE", "other@example.org", "Other", "", "No", ""])
+                writer.writerow(["Ada", "Example", "ada@example.org", "Org", "Engineer", "Yes", "", "RS-000123"])
+                writer.writerow(["ADA", "EXAMPLE", "other@example.org", "Other", "", "No", "", "RS-000124"])
             original = path.read_bytes()
             attendees = load_attendees(path)
             self.assertEqual(len(find_attendees(attendees, "  ada   example  ")), 2)
+            self.assertEqual(attendees[0].confirmation_number, "RS-000123")
+            self.assertEqual(find_attendees(attendees, "rs-000123", scanned=True), [attendees[0]])
             self.assertEqual(find_attendees(attendees, "not registered"), [])
             self.assertEqual(path.read_bytes(), original)
 
-    def test_scanned_names_require_the_comma_format(self):
-        attendees = [Attendee("Mary Ann", "Example")]
-        self.assertEqual(find_attendees(attendees, "mary ann, example", scanned=True), attendees)
-        for text in ("Mary Ann Example", "Mary, Ann Example", "Example, Mary Ann", "Mary Ann,"):
+    def test_scanned_lookup_uses_confirmation_number_not_name(self):
+        attendees = [Attendee("Mary Ann", "Example", confirmation_number="RS-000123")]
+        self.assertEqual(find_attendees(attendees, "RS-000123", scanned=True), attendees)
+        for text in ("", "Mary Ann, Example", "Mary Ann Example", "RS-000124"):
             with self.subTest(text=text):
                 self.assertEqual(find_attendees(attendees, text, scanned=True), [])
         self.assertEqual(find_attendees(attendees, "Mary Ann Example"), attendees)
+
+    def test_typed_search_matches_partial_names_and_confirmation_numbers(self):
+        attendees = [Attendee("Mary Ann", "Example", confirmation_number="RS-000123")]
+        for text in ("mar", "XAMP", "ann exa", "Mar, Exa", ", Exa", "Mary,", "rs-0001", "123"):
+            with self.subTest(text=text):
+                self.assertEqual(find_attendees(attendees, text), attendees)
+        for text in ("", " , ", "Exa, Mar", "999"):
+            with self.subTest(text=text):
+                self.assertEqual(find_attendees(attendees, text), [])
+        self.assertEqual(find_attendees(attendees, "000123", scanned=True), [])
 
     def test_reject_bad_csv(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -113,7 +113,9 @@ class CheckInWindow(QMainWindow):
 
     def make_not_found_page(self) -> None:
         self.not_found_page, layout = self.page("REGISTRATION NOT FOUND")
-        warning = self.text_label("No matching registration was found. Check the name or use Manual Loading.")
+        warning = self.text_label(
+            "No matching registration was found. Check the name or confirmation number, or use Manual Loading."
+        )
         warning.setStyleSheet("font-size: 30px; color: #b00020; font-weight: bold;")
         layout.addWidget(warning)
         layout.addStretch()
@@ -123,6 +125,8 @@ class CheckInWindow(QMainWindow):
     def make_badge_page(self) -> None:
         self.badge_page, layout = self.page("Connect the badge")
         self.found_label = self.text_label("")
+        # Names come from the CSV, so never interpret them as rich text.
+        self.found_label.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.found_label)
         layout.addWidget(self.text_label("Connect exactly one badge. Its drive must be named CIRCUITPY."))
         layout.addStretch()
@@ -274,9 +278,12 @@ class CheckInWindow(QMainWindow):
         dialog = QDialog(self)
         dialog.setWindowTitle("Manual Loading")
         layout = QVBoxLayout(dialog)
-        layout.addWidget(self.text_label("Look up a registered attendee by full name, or enter details without a registration."))
+        layout.addWidget(self.text_label(
+            "Look up a registered attendee by all or part of a name or confirmation number, "
+            "or enter details without a registration."
+        ))
         name = QLineEdit()
-        name.setPlaceholderText("First name, Last name")
+        name.setPlaceholderText("Name or confirmation number")
         layout.addWidget(name)
         search = self.button("Search registrations", lambda: dialog.done(1))
         manual = self.button("Enter details without registration", lambda: dialog.done(2))
@@ -289,7 +296,7 @@ class CheckInWindow(QMainWindow):
                 QMessageBox.warning(self, "Attendee list unavailable", NO_DATABASE)
                 self.back_to_scan()
             elif not name.text().strip():
-                QMessageBox.warning(self, "Name required", "Enter a full name to search.")
+                QMessageBox.warning(self, "Search text required", "Enter a name or confirmation number to search.")
             else:
                 self.lookup(name.text())
         elif result == 2:
@@ -311,7 +318,10 @@ class CheckInWindow(QMainWindow):
             layout.addWidget(self.text_label("Multiple registrations match. Choose the correct attendee."))
             choices = QComboBox()
             for attendee in matches:
-                choices.addItem(f"{attendee.first_name} {attendee.last_name} | {attendee.email} | {attendee.company}")
+                choices.addItem(
+                    f"{attendee.first_name} | {attendee.last_name} | {attendee.company}"
+                    f" | {attendee.confirmation_number}"
+                )
             layout.addWidget(choices)
             buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
             buttons.accepted.connect(dialog.accept)
@@ -330,7 +340,7 @@ class CheckInWindow(QMainWindow):
         self.attendee = attendee
         self.badge = None
         self.found_label.setText(
-            "Registration found. Connect the attendee's badge."
+            f"Registration found: {attendee.first_name} {attendee.last_name}\nConnect the attendee's badge."
             if found else "Manual entry selected; no registration match was required."
         )
         self.pages.setCurrentWidget(self.badge_page)
