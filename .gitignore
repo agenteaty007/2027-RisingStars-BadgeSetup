@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+logs/
+# Attendee lists contain personal data.
+*.[cC][sS][vV]
+*.py[cod]
