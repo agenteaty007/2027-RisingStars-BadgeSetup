@@ -22,6 +22,31 @@ Linux requires `lsblk` and a desktop environment supported by Qt. Grant camera
 access when prompted. The badge must be mounted, writable, and labeled
 `CIRCUITPY`; macOS uses `diskutil` for volume detection.
 
+### Badge code for restores
+
+Copy `setup.example.json` to `setup.json` in this folder and set
+`badge_code_directory` to the directory containing the badge's `code.py` and
+all other files to install. Its `code.py` must define `first_name`, `last_name`,
+`title`, `organization`, `qr_email`, and `qr_linkedin_url` exactly once as
+top-level string assignments within the first 100 lines. The directory can be
+in a separate repository. For example:
+
+```json
+{"badge_code_directory": "C:\\Users\\you\\badge-code"}
+```
+
+On macOS or Linux, use a path such as
+`{"badge_code_directory": "/home/you/badge-code"}`. Relative paths are
+resolved from the directory containing `setup.json`. Use double backslashes
+for Windows paths in JSON. The local `setup.json` is excluded from Git.
+The app checks it at launch and shows an error if it is missing or invalid.
+Normal updates can still continue. The app reads it again whenever a restore
+is needed, so changing the path does not require restarting the app.
+
+The selected directory is copied as-is, including hidden files, except `.git`
+files and directories at any depth. Choose a directory containing only files
+intended for the badge. The app does not clone or update the repository.
+
 ## Desktop icon
 
 After setup, run this once with the same Python or virtual environment:
@@ -68,11 +93,11 @@ explicitly set to Yes or No. When Yes, the LinkedIn URL or secondary email is
 used; when blank, the registration email is used. When No, both contact
 variables are set to empty strings.
 
-**Important:** The supplied badge code currently displays a hard-coded personal
-QR code instead of using these contact variables. The application does not
-change the badge's QR rendering logic. Setting permission to No therefore
-does **not** prevent that existing hard-coded QR screen from being displayed.
-Update and test the badge code separately before relying on this permission.
+**Important:** The application does not change the badge's QR rendering logic.
+The previously bundled badge code displayed a hard-coded personal QR code
+instead of using these contact variables. External badge code may do the same
+or otherwise ignore the variables, even when permission is set to No. Review
+and test that code separately before relying on this permission.
 
 The app only changes a drive whose name is exactly `CIRCUITPY` and that contains
 `boot_out.txt`, the file CircuitPython writes when a board boots. It re-checks
@@ -80,8 +105,8 @@ both before every write, delete, and copy. If `boot_out.txt` is missing, unplug
 the badge and plug it back in.
 
 If the badge code or required variables are missing, the app offers to restore
-`default_code`. **Restoring erases every file on the badge**, including hidden
-files, before copying the defaults (`boot_out.txt` is overwritten rather than
+the configured badge code. **Restoring erases every file on the badge**, including hidden
+files, before copying the configured code (`boot_out.txt` is overwritten rather than
 erased); cancel if the badge contains anything to
 keep. A disconnected device, permissions error, or other failure may leave the
 badge partially restored. Keep a separate backup and retry only after checking

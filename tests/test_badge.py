@@ -160,6 +160,43 @@ class BadgeTests(unittest.TestCase):
                     restore_badge(badge, source, VALUES)
             self.assertTrue((mounted / "keep.txt").exists())
 
+    def test_restore_excludes_git_metadata_at_every_level(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mounted, source = root / "badge", root / "source"
+            mounted.mkdir()
+            source.mkdir()
+            badge = Badge(mounted, "test")
+            (mounted / "boot_out.txt").write_text("CircuitPython", encoding="utf-8")
+            (source / "code.py").write_bytes(CODE)
+            (source / ".hidden").write_text("copy", encoding="utf-8")
+            (source / ".git").mkdir()
+            (source / ".git" / "config").write_text("metadata", encoding="utf-8")
+            (source / "lib").mkdir()
+            (source / "lib" / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
+            (source / "lib" / "asset").write_text("copy", encoding="utf-8")
+            with patch("badge_setup.badge.find_badges", return_value=[badge]):
+                restore_badge(badge, source, VALUES)
+            self.assertFalse((mounted / ".git").exists())
+            self.assertFalse((mounted / "lib" / ".git").exists())
+            self.assertEqual((mounted / ".hidden").read_text(encoding="utf-8"), "copy")
+            self.assertEqual((mounted / "lib" / "asset").read_text(encoding="utf-8"), "copy")
+
+    def test_overlapping_restore_source_preserves_badge(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mounted = root / "badge"
+            nested = mounted / "nested"
+            nested.mkdir(parents=True)
+            (mounted / "boot_out.txt").write_text("CircuitPython", encoding="utf-8")
+            (mounted / "keep.txt").write_text("keep", encoding="utf-8")
+            badge = Badge(mounted, "test")
+            with patch("badge_setup.badge.find_badges", return_value=[badge]):
+                for source in (root, mounted, nested):
+                    with self.subTest(source=source), self.assertRaises(BadgeError):
+                        restore_badge(badge, source, VALUES)
+                    self.assertEqual((mounted / "keep.txt").read_text(encoding="utf-8"), "keep")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -241,6 +241,8 @@ def _erase(badge: Badge, directory: Path) -> None:
 
 def _copy(badge: Badge, source: Path, directory: Path) -> None:
     for item in source.iterdir():
+        if item.name == ".git":
+            continue
         target = directory / item.name
         require_badge(badge)
         if item.is_dir():
@@ -312,7 +314,8 @@ def restore_badge(badge: Badge, source: Path, values: dict[str, str]) -> None:
         raise error
 
     for root, dirs, files in os.walk(source, followlinks=False, onerror=fail_walk):
-        for name in dirs + files:
+        dirs[:] = [name for name in dirs if name != ".git"]
+        for name in dirs + [name for name in files if name != ".git"]:
             if _is_link(Path(root) / name):
                 raise BadgeError("Default code cannot contain links.")
     try:

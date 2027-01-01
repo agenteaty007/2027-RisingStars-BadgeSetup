@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 logs/
+/setup.json
 # Attendee lists contain personal data.
 *.[cC][sS][vV]
 *.py[cod]

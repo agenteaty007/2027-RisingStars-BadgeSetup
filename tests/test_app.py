@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import tempfile
 import unittest
@@ -27,6 +28,7 @@ class AppTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.root_patch = patch("badge_setup.app.ROOT", self.root)
         self.root_patch.start()
+        self.configure_source(self.root)
         # Never open the real webcam or eject a real drive from a test.
         camera_patch = patch("badge_setup.app.cv2.VideoCapture")
         self.video_capture = camera_patch.start()
@@ -53,7 +55,13 @@ class AppTests(unittest.TestCase):
         self.window.detect_badge()
         self.assertIs(self.window.pages.currentWidget(), self.window.edit_page)
 
+    def configure_source(self, directory):
+        (self.root / "setup.json").write_text(
+            json.dumps({"badge_code_directory": str(directory)}), encoding="utf-8"
+        )
+
     def test_confirm_writes_only_personalization_and_reaches_success(self):
+        (self.root / "setup.json").unlink()
         (self.mount / "code.py").write_bytes(CODE)
         self.prepare_confirmation()
         self.window.update_badge()
@@ -62,14 +70,49 @@ class AppTests(unittest.TestCase):
         self.assertIn(b'other_logic = "do not change"', result)
         self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
 
+    def test_startup_reports_invalid_configuration_and_allows_normal_update(self):
+        (self.root / "setup.json").unlink()
+        (self.mount / "code.py").write_bytes(CODE)
+        with patch("badge_setup.app.QMessageBox.critical") as error:
+            window = CheckInWindow()
+        self.addCleanup(window.close)
+        error.assert_called_once()
+        self.assertIn("setup.json", error.call_args.args[2])
+        self.assertIn("Normal badge updates can continue", error.call_args.args[2])
+        window.begin_attendee(Attendee("Ada", "Example", permission="No"), True)
+        window.detect_badge()
+        window.update_badge()
+        self.assertIs(window.pages.currentWidget(), window.success_page)
+        self.assertIn(b"first_name = 'Ada'", (self.mount / "code.py").read_bytes())
+
+    def test_startup_checks_configured_directory(self):
+        config = self.root / "setup.json"
+        cases = (
+            (b"{", True),
+            (b'{"badge_code_directory": ""}', True),
+            (b'{"badge_code_directory": "missing"}', True),
+            (json.dumps({"badge_code_directory": str(self.root)}).encode(), False),
+        )
+        for content, invalid in cases:
+            with self.subTest(content=content):
+                config.write_bytes(content)
+                with patch("badge_setup.app.QMessageBox.critical") as error:
+                    window = CheckInWindow()
+                self.addCleanup(window.close)
+                self.assertEqual(error.call_count, int(invalid))
+                if invalid:
+                    self.assertIn("setup.json", error.call_args.args[2])
+
     def test_restore_cancel_preserves_files_and_confirm_restores(self):
-        source = self.root / "default_code"
+        source = self.root / "badge-code"
         source.mkdir()
         (source / "code.py").write_bytes(CODE)
+        self.configure_source("badge-code")
         (self.mount / "keep.txt").write_text("keep", encoding="utf-8")
         self.prepare_confirmation()
-        with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.No):
+        with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.No) as warning:
             self.window.update_badge()
+        self.assertIn(str(source), warning.call_args.args[2])
         self.assertTrue((self.mount / "keep.txt").exists())
         self.assertIs(self.window.pages.currentWidget(), self.window.edit_page)
         with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.Yes):
@@ -77,6 +120,55 @@ class AppTests(unittest.TestCase):
         self.assertFalse((self.mount / "keep.txt").exists())
         self.assertIn(b"first_name = 'Ada'", (self.mount / "code.py").read_bytes())
         self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
+
+    def test_restore_uses_updated_absolute_source_without_restart(self):
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        sources = [self.root / "first", Path(external.name) / "second"]
+        for index, source in enumerate(sources):
+            source.mkdir()
+            (source / "code.py").write_bytes(CODE)
+            (source / "version.txt").write_text(str(index), encoding="utf-8")
+        for index, source in enumerate(sources):
+            self.configure_source(source)
+            if index:
+                (self.mount / "code.py").unlink()
+            self.prepare_confirmation()
+            with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.Yes):
+                self.window.update_badge()
+            self.assertEqual((self.mount / "version.txt").read_text(encoding="utf-8"), str(index))
+            self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
+
+    def test_invalid_restore_configuration_preserves_badge(self):
+        keep = self.mount / "keep.txt"
+        keep.write_text("keep", encoding="utf-8")
+        self.prepare_confirmation()
+        config = self.root / "setup.json"
+        not_directory = self.root / "file"
+        not_directory.write_text("not a directory", encoding="utf-8")
+        cases = (
+            None,
+            b"{",
+            b"\xff",
+            b"[]",
+            b'{"badge_code_directory": ""}',
+            b'{"badge_code_directory": 1}',
+            json.dumps({"badge_code_directory": "missing"}).encode(),
+            json.dumps({"badge_code_directory": str(not_directory)}).encode(),
+        )
+        for content in cases:
+            with self.subTest(content=content):
+                if content is None:
+                    config.unlink()
+                else:
+                    config.write_bytes(content)
+                with patch("badge_setup.app.QMessageBox.critical") as error, \
+                        patch("badge_setup.app.QMessageBox.warning") as warning:
+                    self.window.update_badge()
+                error.assert_called_once()
+                warning.assert_not_called()
+                self.assertEqual(keep.read_text(encoding="utf-8"), "keep")
+                self.assertIs(self.window.pages.currentWidget(), self.window.edit_page)
 
     def test_camera_scan_looks_up_decoded_confirmation_number(self):
         class Camera:
@@ -199,9 +291,10 @@ class AppTests(unittest.TestCase):
         self.assertEqual((self.mount / "code.py").read_bytes(), CODE)
 
     def test_restore_failure_is_not_reported_as_success(self):
-        source = self.root / "default_code"
+        source = self.root / "badge-code"
         source.mkdir()
         (source / "code.py").write_bytes(CODE)
+        self.configure_source(source)
         self.prepare_confirmation()
         with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.Yes), \
                 patch("badge_setup.badge.shutil.copyfileobj", side_effect=OSError("copy failed")), \

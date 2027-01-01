@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import json
 import sys
 from pathlib import Path
 
@@ -32,6 +33,27 @@ QLineEdit, QComboBox { min-height: 44px; }
 """
 
 
+def badge_code_directory() -> Path:
+    config = ROOT / "setup.json"
+    try:
+        with config.open(encoding="utf-8") as stream:
+            settings = json.load(stream)
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise BadgeError(f"Cannot read {config}. Copy setup.example.json to setup.json and configure it: {exc}") from exc
+    if not isinstance(settings, dict):
+        raise BadgeError(f"{config} must contain a JSON object with badge_code_directory.")
+    directory = settings.get("badge_code_directory")
+    if not isinstance(directory, str) or not directory.strip():
+        raise BadgeError(f"Set badge_code_directory to a non-empty directory path in {config}.")
+    try:
+        source = (ROOT / directory).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise BadgeError(f"Cannot access badge code directory {directory!r} in {config}: {exc}") from exc
+    if not source.is_dir():
+        raise BadgeError(f"Badge code directory is not a directory: {source}")
+    return source
+
+
 class CheckInWindow(QMainWindow):
     def __init__(self, camera_index: int = 0) -> None:
         super().__init__()
@@ -60,6 +82,13 @@ class CheckInWindow(QMainWindow):
         if len(csv_files) == 1:
             self.load_csv(csv_files[0])
         self.log("app_started", details="" if self.csv_loaded else "attendee list not loaded")
+        try:
+            badge_code_directory()
+        except BadgeError as exc:
+            QMessageBox.critical(
+                self, "Badge code configuration",
+                f"{exc}\n\nNormal badge updates can continue, but restores need a valid directory.",
+            )
         self.schedule_camera()
 
     def log(self, event: str, attendee: Attendee | None = None, details: str = "") -> None:
@@ -371,16 +400,17 @@ class CheckInWindow(QMainWindow):
             try:
                 personalized_code(read_badge_code(self.badge), values)
             except MissingBadgeCode as exc:
+                source = badge_code_directory()
                 choice = QMessageBox.warning(
                     self, "Default badge code not loaded",
-                    f"{exc}\n\nLoad the default code? This will ERASE ALL FILES on the badge "
-                    "and reset it to the supplied defaults. This cannot be undone.",
+                    f"{exc}\n\nLoad badge code from {source}? This will ERASE ALL FILES on the badge "
+                    "and replace them with the configured code. This cannot be undone.",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
                 if choice != QMessageBox.StandardButton.Yes:
                     return
-                restore_badge(self.badge, ROOT / "default_code", values)
+                restore_badge(self.badge, source, values)
                 restored = True
             else:
                 write_badge(self.badge, values)
