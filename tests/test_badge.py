@@ -12,6 +12,8 @@ CODE = (
     b'last_name = "old"\r\n'
     b'title = "old"\r\n'
     b'organization = "old"\r\n'
+    b'qr_first_name = "old"\r\n'
+    b'qr_last_name = "old"\r\n'
     b'qr_email = "old"\r\n'
     b'qr_linkedin_url = "old"\r\n'
     b'other_logic = "do not change"\r\n'
@@ -21,6 +23,8 @@ VALUES = {
     "last_name": "Example",
     "title": "Ingeni\u00e8re",
     "organization": "Org",
+    "qr_first_name": "O'Brian\nAda",
+    "qr_last_name": "Example",
     "qr_email": "",
     "qr_linkedin_url": "https://www.linkedin.com/in/example",
 }
@@ -45,6 +49,13 @@ class BadgeTests(unittest.TestCase):
             personalized_code(CODE + b'def change():\n    first_name = "nested"\n', VALUES)
         with self.assertRaises(BadgeError):
             personalized_code(b"\n" * 100 + CODE, VALUES)
+
+    def test_qr_name_assignments_must_be_present_and_unambiguous(self):
+        for name in ("qr_first_name", "qr_last_name"):
+            with self.subTest(name=name, case="missing"), self.assertRaises(MissingBadgeCode):
+                personalized_code(CODE.replace(f'{name} = "old"\r\n'.encode(), b""), VALUES)
+            with self.subTest(name=name, case="duplicate"), self.assertRaises(BadgeError):
+                personalized_code(CODE + f'{name} = "duplicate"\r\n'.encode(), VALUES)
 
     def test_device_selection_requires_exactly_one_and_stable_identity(self):
         first = Badge(Path("first"), "1")
@@ -154,11 +165,13 @@ class BadgeTests(unittest.TestCase):
             badge = Badge(mounted, "test")
             (mounted / "keep.txt").write_text("keep", encoding="utf-8")
             (mounted / "boot_out.txt").write_text("CircuitPython", encoding="utf-8")
-            (source / "code.py").write_bytes(b"not valid python !")
             with patch("badge_setup.badge.find_badges", return_value=[badge]):
-                with self.assertRaises(BadgeError):
-                    restore_badge(badge, source, VALUES)
-            self.assertTrue((mounted / "keep.txt").exists())
+                for content in (b"not valid python !", CODE.replace(b'qr_last_name = "old"\r\n', b"")):
+                    with self.subTest(content=content):
+                        (source / "code.py").write_bytes(content)
+                        with self.assertRaises(BadgeError):
+                            restore_badge(badge, source, VALUES)
+                        self.assertTrue((mounted / "keep.txt").exists())
 
     def test_restore_excludes_git_metadata_at_every_level(self):
         with tempfile.TemporaryDirectory() as directory:

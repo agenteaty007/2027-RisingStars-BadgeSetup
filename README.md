@@ -27,9 +27,9 @@ access when prompted. The badge must be mounted, writable, and labeled
 Copy `setup.example.json` to `setup.json` in this folder and set
 `badge_code_directory` to the directory containing the badge's `code.py` and
 all other files to install. Its `code.py` must define `first_name`, `last_name`,
-`title`, `organization`, `qr_email`, and `qr_linkedin_url` exactly once as
-top-level string assignments within the first 100 lines. The directory can be
-in a separate repository. For example:
+`title`, `organization`, `qr_first_name`, `qr_last_name`, `qr_email`, and
+`qr_linkedin_url` exactly once as top-level string assignments within the
+first 100 lines. The directory can be in a separate repository. For example:
 
 ```json
 {"badge_code_directory": "C:\\Users\\you\\badge-code"}
@@ -91,7 +91,10 @@ Connect one badge, confirm or edit the attendee information, and update it.
 Edits are for that badge only and never change the CSV. Contact sharing must be
 explicitly set to Yes or No. When Yes, the LinkedIn URL or secondary email is
 used; when blank, the registration email is used. When No, both contact
-variables are set to empty strings.
+variables are set to empty strings. At each update, the QR first and last names
+are set to the confirmed attendee names, normally from the CSV, regardless of
+the contact-sharing choice. Changing `first_name` or `last_name` directly in
+the badge code later does not change the separate QR name variables.
 
 **Important:** The application does not change the badge's QR rendering logic.
 The previously bundled badge code displayed a hard-coded personal QR code

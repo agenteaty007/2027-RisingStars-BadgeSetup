@@ -66,6 +66,14 @@ class AttendeeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "LinkedIn"):
             badge_values(attendee)
 
+    def test_qr_names_match_trimmed_names_for_both_permission_choices(self):
+        for permission in ("Yes", "No"):
+            with self.subTest(permission=permission):
+                attendee = Attendee("  Ada  ", "  O'Brian  ", "ada@example.org", permission=permission)
+                values = badge_values(attendee)
+                self.assertEqual((values["first_name"], values["last_name"]), ("Ada", "O'Brian"))
+                self.assertEqual((values["qr_first_name"], values["qr_last_name"]), ("Ada", "O'Brian"))
+
 
 if __name__ == "__main__":
     unittest.main()

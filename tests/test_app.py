@@ -67,6 +67,8 @@ class AppTests(unittest.TestCase):
         self.window.update_badge()
         result = (self.mount / "code.py").read_bytes()
         self.assertIn(b"first_name = 'Ada'", result)
+        self.assertIn(b"qr_first_name = 'Ada'", result)
+        self.assertIn(b"qr_last_name = 'Example'", result)
         self.assertIn(b'other_logic = "do not change"', result)
         self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
 
@@ -109,16 +111,21 @@ class AppTests(unittest.TestCase):
         (source / "code.py").write_bytes(CODE)
         self.configure_source("badge-code")
         (self.mount / "keep.txt").write_text("keep", encoding="utf-8")
+        old_code = CODE.replace(b'qr_first_name = "old"\r\n', b"")
+        (self.mount / "code.py").write_bytes(old_code)
         self.prepare_confirmation()
         with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.No) as warning:
             self.window.update_badge()
         self.assertIn(str(source), warning.call_args.args[2])
         self.assertTrue((self.mount / "keep.txt").exists())
+        self.assertEqual((self.mount / "code.py").read_bytes(), old_code)
         self.assertIs(self.window.pages.currentWidget(), self.window.edit_page)
         with patch("badge_setup.app.QMessageBox.warning", return_value=QMessageBox.StandardButton.Yes):
             self.window.update_badge()
         self.assertFalse((self.mount / "keep.txt").exists())
         self.assertIn(b"first_name = 'Ada'", (self.mount / "code.py").read_bytes())
+        self.assertIn(b"qr_first_name = 'Ada'", (self.mount / "code.py").read_bytes())
+        self.assertIn(b"qr_last_name = 'Example'", (self.mount / "code.py").read_bytes())
         self.assertIs(self.window.pages.currentWidget(), self.window.success_page)
 
     def test_restore_uses_updated_absolute_source_without_restart(self):

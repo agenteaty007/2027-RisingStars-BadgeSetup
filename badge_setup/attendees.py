@@ -94,14 +94,18 @@ def contact_values(attendee: Attendee) -> tuple[str, str]:
 
 
 def badge_values(attendee: Attendee) -> dict[str, str]:
-    if not attendee.first_name.strip() or not attendee.last_name.strip():
+    first_name = attendee.first_name.strip()
+    last_name = attendee.last_name.strip()
+    if not first_name or not last_name:
         raise ValueError("First name and last name are required.")
     email, linkedin = contact_values(attendee)
     return {
-        "first_name": attendee.first_name.strip(),
-        "last_name": attendee.last_name.strip(),
+        "first_name": first_name,
+        "last_name": last_name,
         "title": attendee.title.strip(),
         "organization": attendee.company.strip(),
+        "qr_first_name": first_name,
+        "qr_last_name": last_name,
         "qr_email": email,
         "qr_linkedin_url": linkedin,
     }

@@ -14,7 +14,8 @@ from pathlib import Path
 
 
 VARIABLES = frozenset({
-    "first_name", "last_name", "title", "organization", "qr_email", "qr_linkedin_url"
+    "first_name", "last_name", "title", "organization",
+    "qr_first_name", "qr_last_name", "qr_email", "qr_linkedin_url"
 })
 BOOT_FILE = "boot_out.txt"  # written by CircuitPython when the board boots
 
